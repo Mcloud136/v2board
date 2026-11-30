@@ -4,6 +4,7 @@ namespace App\Http\Controllers\V1\Admin\Server;
 
 use App\Http\Controllers\Controller;
 use App\Services\ServerService;
+use App\Services\NodeApiAuthentication;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -15,6 +16,38 @@ class ManageController extends Controller
         return response([
             'data' => $serverService->getAllServers()
         ]);
+    }
+
+    public function credential(Request $request)
+    {
+        $data = $request->validate([
+            'server_id' => 'required|integer',
+            'node_type' => 'required|in:' . implode(',', array_keys(ServerService::SERVER_MODELS)),
+            'action' => 'required|in:create,rotate,revoke',
+        ]);
+        $service = new ServerService();
+        $server = $service->getServer($data['server_id'], $data['node_type']);
+        if (!$server) abort(404, '节点不存在');
+        if ($data['action'] === 'revoke') {
+            NodeApiAuthentication::revoke($server, $data['node_type']);
+            return response()->json(['data' => ['status' => 'revoked']])->header('Cache-Control', 'no-store');
+        }
+        [$credential, $token] = NodeApiAuthentication::createOrRotate(
+            $server,
+            $data['action'] === 'rotate',
+            $data['node_type']
+        );
+        return response()->json(['data' => [
+            'id' => $credential->id,
+            'node_type' => $data['node_type'],
+            'node_id' => $server->id,
+            'status' => $credential->status,
+            'token' => $token,
+            'token_masked' => '********',
+            'created_at' => $credential->created_at,
+            'rotated_at' => $credential->rotated_at,
+            'revoked_at' => $credential->revoked_at,
+        ]])->header('Cache-Control', 'no-store');
     }
 
     public function sort(Request $request)

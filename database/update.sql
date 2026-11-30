@@ -641,6 +641,21 @@ CREATE TABLE `v2_server_v2node` (
 ALTER TABLE `v2_server_route`
 CHANGE `action_value` `action_value` text NULL AFTER `action`;
 
+-- 2026-11-30 每节点控制面凭据；旧全局 server_token 路径默认保留用于迁移。
+CREATE TABLE IF NOT EXISTS `node_api_credentials` (
+    `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+    `node_type` varchar(24) COLLATE utf8mb4_unicode_ci NOT NULL,
+    `node_id` bigint(20) unsigned NOT NULL,
+    `token_hash` char(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+    `status` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'active',
+    `created_at` bigint(20) unsigned NOT NULL,
+    `rotated_at` bigint(20) unsigned DEFAULT NULL,
+    `revoked_at` bigint(20) unsigned DEFAULT NULL,
+    PRIMARY KEY (`id`),
+    KEY `node_api_identity_status_index` (`node_type`,`node_id`,`status`),
+    KEY `node_api_token_hash_index` (`token_hash`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- 2026-08 流量结算 exactly-once 标记表（FIX-B3，幂等防重复计费）
 CREATE TABLE IF NOT EXISTS `v2_traffic_settle_marker` (
     `token` varchar(80) NOT NULL,

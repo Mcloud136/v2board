@@ -19,6 +19,21 @@ CREATE TABLE `failed_jobs` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 
+DROP TABLE IF EXISTS `node_api_credentials`;
+CREATE TABLE `node_api_credentials` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `node_type` varchar(24) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `node_id` bigint(20) unsigned NOT NULL,
+  `token_hash` char(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `status` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'active',
+  `created_at` bigint(20) unsigned NOT NULL,
+  `rotated_at` bigint(20) unsigned DEFAULT NULL,
+  `revoked_at` bigint(20) unsigned DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `node_api_identity_status_index` (`node_type`,`node_id`,`status`),
+  KEY `node_api_token_hash_index` (`token_hash`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 DROP TABLE IF EXISTS `v2_commission_log`;
 CREATE TABLE `v2_commission_log` (
                                      `id` int(11) NOT NULL AUTO_INCREMENT,

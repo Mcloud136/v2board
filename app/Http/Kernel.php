@@ -70,6 +70,7 @@ class Kernel extends HttpKernel
         'user' => \App\Http\Middleware\User::class,
         'admin' => \App\Http\Middleware\Admin::class,
         'client' => \App\Http\Middleware\Client::class,
+        'node.api' => \App\Http\Middleware\NodeApiAuth::class,
         'staff' => \App\Http\Middleware\Staff::class,
         'admin.csrf' => \App\Http\Middleware\AdminCsrf::class,
         'log' => \App\Http\Middleware\RequestLog::class

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\V2\Server;
 
 use App\Http\Controllers\Controller;
+use App\Services\CapabilityService;
 use App\Services\ServerService;
 use Illuminate\Http\Request;
 use App\Utils\Helper;
@@ -16,23 +17,15 @@ class ServerController extends Controller
 
     public function __construct(Request $request)
     {
-        $token = $request->input('token');
-
-        // token 为空（业务失败，不抛异常）
-        if (empty($token)) {
-            throw new ServerApiException('token is null');
-        }
-
-        // token 错误（常量时间比较，避免时序侧信道）
-        if (!hash_equals((string)config('v2board.server_token'), (string)$token)) {
+        // Authentication is completed by NodeApiAuth before controller construction.
+        $identity = $request->attributes->get('node_api_identity');
+        if (!is_array($identity) || ($identity['node_type'] ?? null) !== 'v2node') {
             throw new ServerApiException('token is error');
         }
-
-        $this->nodeId = $request->input('node_id');
+        $this->nodeId = (int)$identity['node_id'];
         $this->serverService = new ServerService();
-        $this->nodeInfo = $this->serverService->getServer($this->nodeId, "v2node");
+        $this->nodeInfo = $this->serverService->getServer($this->nodeId, 'v2node');
 
-        // 节点不存在
         if (!$this->nodeInfo) {
             throw new ServerApiException('server is not exist');
         }
@@ -41,11 +34,13 @@ class ServerController extends Controller
     // 后端获取配置
     public function config(Request $request)
     {
+        $networkSettings = $this->nodeInfo->network_settings ?? [];
+        $networkSettings['capability'] = CapabilityService::capabilityForNode($this->nodeInfo);
         $response = [
             'listen_ip' => $this->nodeInfo->listen_ip,
             'server_port' => $this->nodeInfo->server_port,
             'network' => $this->nodeInfo->network,
-            'network_settings' => $this->nodeInfo->network_settings,
+            'network_settings' => $networkSettings,
             'protocol' => $this->nodeInfo->protocol,
             'tls' => $this->nodeInfo->tls,
             'tls_settings' => $this->nodeInfo->tls_settings,
@@ -97,9 +92,9 @@ class ServerController extends Controller
 
         // 不使用 abort(304)，避免异常路径
         if ($request->header('If-None-Match') === $eTag) {
-            return response('', 304)->header('ETag', "\"{$eTag}\"");
+            return response('', 304)->header('ETag', "\"{$eTag}\"")->header('Cache-Control', 'no-store');
         }
 
-        return response($response)->header('ETag', "\"{$eTag}\"");
+        return response($response)->header('ETag', "\"{$eTag}\"")->header('Cache-Control', 'no-store');
     }
 }

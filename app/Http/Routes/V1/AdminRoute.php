@@ -97,6 +97,7 @@ class AdminRoute
                 $router->post('update', [HysteriaController::class, 'update']);
                 $router->post('copy', [HysteriaController::class, 'copy']);
             });
+            $router->post('server/credential', [ManageController::class, 'credential']);
             $router->group([
                 'prefix' => 'server/vless'
             ], function ($router) {
@@ -116,6 +117,9 @@ class AdminRoute
             $router->group([
                 'prefix' => 'server/v2node'
             ], function ($router) {
+                $router->get('capability', [V2nodeController::class, 'capability']);
+                $router->post('capability', [V2nodeController::class, 'capability']);
+                $router->post('credential', [V2nodeController::class, 'credential']);
                 $router->post('save', [V2nodeController::class, 'save']);
                 $router->post('drop', [V2nodeController::class, 'drop']);
                 $router->post('update', [V2nodeController::class, 'update']);

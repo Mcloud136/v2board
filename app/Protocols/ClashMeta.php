@@ -10,11 +10,19 @@ class ClashMeta
     public $flag = 'meta';
     private $servers;
     private $user;
+    private $includeCapability;
 
-    public function __construct($user, $servers)
+    public function __construct($user, $servers, array $options = [])
     {
         $this->user = $user;
         $this->servers = $servers;
+        $this->includeCapability = (bool)($options['include_capability'] ?? false);
+        if (!$this->includeCapability) {
+            foreach ($this->servers as &$server) {
+                unset($server['capability'], $server['network_settings']['capability']);
+            }
+            unset($server);
+        }
     }
 
     public function handle()
@@ -22,9 +30,11 @@ class ClashMeta
         $servers = $this->servers;
         $user = $this->user;
         $appName = config('v2board.app_name', 'V2Board');
-        header("subscription-userinfo: upload={$user['u']}; download={$user['d']}; total={$user['transfer_enable']}; expire={$user['expired_at']}");
-        header('profile-update-interval: 24');
-        header("content-disposition:attachment;filename*=UTF-8''".rawurlencode($appName));
+        if (!$this->includeCapability) {
+            header("subscription-userinfo: upload={$user['u']}; download={$user['d']}; total={$user['transfer_enable']}; expire={$user['expired_at']}");
+            header('profile-update-interval: 24');
+            header("content-disposition:attachment;filename*=UTF-8''".rawurlencode($appName));
+        }
         $defaultConfig = base_path() . '/resources/rules/default.clash.yaml';
         $customConfig = base_path() . '/resources/rules/custom.clash.yaml';
         if (\File::exists($customConfig)) {
@@ -50,7 +60,13 @@ class ClashMeta
                     $proxies[] = $item['name'];
                     break;
                 case 'vless':
-                    $proxy[] = self::buildVless($user['uuid'], $item);
+                    $entry = self::buildVless($user['uuid'], $item);
+                    if ($this->includeCapability && isset($item['capability'])) {
+                        $entry['capability'] = $item['capability'];
+                        $entry['alpn'] = ['http/1.1'];
+                        $entry['require-alpn'] = true;
+                    }
+                    $proxy[] = $entry;
                     $proxies[] = $item['name'];
                     break;
                 case 'trojan':
@@ -106,6 +122,10 @@ class ClashMeta
 
         $yaml = Yaml::dump($config, 2, 4, Yaml::DUMP_EMPTY_ARRAY_AS_SEQUENCE);
         $yaml = str_replace('$app_name', config('v2board.app_name', 'V2Board'), $yaml);
+        if ($this->includeCapability) {
+            return response($yaml, 200, ['Content-Type' => 'text/yaml; charset=UTF-8'])
+                ->header('Cache-Control', 'no-store');
+        }
         return $yaml;
     }
 

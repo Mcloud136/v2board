@@ -8,7 +8,8 @@ class ServerRoute
     public function map(Registrar $router)
     {
         $router->group([
-            'prefix' => 'server'
+            'prefix' => 'server',
+            'middleware' => 'node.api:v2node',
         ], function ($router) {
             $router->any('/config', function() {
                 $ctrl = \App::make("\\App\\Http\\Controllers\\V2\\Server\\ServerController");

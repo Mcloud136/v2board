@@ -137,9 +137,10 @@ class ServerService
         });
     }
 
-    public function getAvailableV2node(User $user)
+    public function getAvailableV2node(User $user, bool $includeCapabilitySecrets = false)
     {
-        return $this->getAvailableServersByType('v2node', $user, function ($v, $all) {
+        return $this->getAvailableServersByType('v2node', $user, function ($v, $all) use ($includeCapabilitySecrets) {
+            $all = $all->keyBy('id');
             if (isset($v['parent_id']) && isset($all[$v['parent_id']])) {
                 $v['last_check_at'] = Cache::get(CacheKey::get('SERVER_V2NODE_LAST_CHECK_AT', $v['parent_id']));
                 $v['created_at'] = $all[$v['parent_id']]['created_at'];
@@ -152,6 +153,15 @@ class ServerService
             }
             if (isset($v['encryption_settings']['private_key'])) {
                 $v['encryption_settings'] = array_diff_key($v['encryption_settings'], ['private_key' => '']);
+            }
+            if ($includeCapabilitySecrets) {
+                // Resolve the parent/root capability once; the child id stays in the entry.
+                $entry = CapabilityService::subscriptionEntry($v);
+                if ($entry !== null) $v['capability'] = $entry;
+            } else {
+                $networkSettings = $v->network_settings ?? [];
+                unset($networkSettings['capability'], $v['capability']);
+                $v->network_settings = $networkSettings;
             }
         });
     }
@@ -179,7 +189,8 @@ class ServerService
      */
     private static function serversCacheKey(string $type): string
     {
-        return 'v2board_servers_' . $type;
+        $version = $type === 'v2node' ? (int)Cache::get('v2board_v2node_capability_version', 0) : 0;
+        return 'v2board_servers_' . $type . '_v' . $version;
     }
 
     /**
@@ -190,6 +201,10 @@ class ServerService
         $types = $type !== null ? [$type] : array_keys(self::SERVER_MODELS);
         foreach ($types as $t) {
             Cache::forget(self::serversCacheKey($t));
+        }
+        if ($type === null || $type === 'v2node') {
+            Cache::forget('v2board_servers_v2node_v' . (int)Cache::get('v2board_v2node_capability_version', 0));
+            Cache::increment('v2board_v2node_capability_version', 1);
         }
     }
 
@@ -239,20 +254,27 @@ class ServerService
                 $server['padding_scheme'] = json_encode($v['padding_scheme']);
             }
             $apiHost = config('v2board.server_api_url', config('v2board.app_url'));
-            $apiKey = config('v2board.server_token', '');
-            $nodeId = (int) $v['id'];
+            $nodeId = (int) $server['id'];
+            $settings = $server['network_settings'] ?? [];
+            if (isset($settings['capability'])) {
+                $settings['capability'] = CapabilityService::masked($settings['capability']);
+            }
+            $server['network_settings'] = $settings;
+            $credential = NodeApiAuthentication::activeCredential($v);
+            $server['node_api_token'] = $credential ? '********' : null;
+            $server['node_api_token_status'] = $credential ? 'active' : 'none';
             $server['install_command'] = sprintf(
                 'wget -N https://raw.githubusercontent.com/Mcloud136/v2node/master/script/install.sh && bash install.sh --api-host %s --node-id %d --api-key %s',
                 escapeshellarg((string) $apiHost),
                 $nodeId,
-                escapeshellarg((string) $apiKey)
+                escapeshellarg('<NODE_API_TOKEN>')
             );
         });
     }
 
     // ─── 合并与排序 ──────────────────────────────────────────────
 
-    public function getAvailableServers(User $user)
+    public function getAvailableServers(User $user, bool $includeCapabilitySecrets = false)
     {
         $servers = array_merge(
             $this->getAvailableShadowsocks($user),
@@ -262,7 +284,7 @@ class ServerService
             $this->getAvailableHysteria($user),
             $this->getAvailableVless($user),
             $this->getAvailableAnyTLS($user),
-            $this->getAvailableV2node($user)
+            $this->getAvailableV2node($user, $includeCapabilitySecrets)
         );
         $tmp = array_column($servers, 'sort');
         array_multisort($tmp, SORT_ASC, $servers);
@@ -308,6 +330,11 @@ class ServerService
             $this->getAllAnyTLS(),
             $this->getAllV2node()
         );
+        foreach ($servers as $k => $server) {
+            $credential = NodeApiAuthentication::activeCredential($server, $server['type']);
+            $servers[$k]['node_api_token'] = $credential ? '********' : null;
+            $servers[$k]['node_api_token_status'] = $credential ? 'active' : 'none';
+        }
         $this->mergeData($servers);
         $tmp = array_column($servers, 'sort');
         array_multisort($tmp, SORT_ASC, $servers);

@@ -20,18 +20,11 @@ class UniProxyController extends Controller
 
     public function __construct(Request $request)
     {
-        $token = $request->input('token');
-        if (empty($token)) {
-            abort(500, 'token is null');
-        }
-        // 常量时间比较，避免时序侧信道
-        if (!hash_equals((string)config('v2board.server_token'), (string)$token)) {
-            abort(500, 'token is error');
-        }
-        $this->nodeType = $request->input('node_type');
-        if ($this->nodeType === 'v2ray') $this->nodeType = 'vmess';
-        if ($this->nodeType === 'hysteria2') $this->nodeType = 'hysteria';
-        $this->nodeId = $request->input('node_id');
+        // NodeApiAuth binds this credential to exactly one node_type/node_id.
+        $identity = $request->attributes->get('node_api_identity');
+        if (!is_array($identity)) abort(401, 'token is error');
+        $this->nodeType = $identity['node_type'];
+        $this->nodeId = (int)$identity['node_id'];
         $this->serverService = new ServerService();
         $this->nodeInfo = $this->serverService->getServer($this->nodeId, $this->nodeType);
         if (!$this->nodeInfo) abort(500, 'server is not exist');

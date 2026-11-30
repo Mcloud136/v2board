@@ -4,6 +4,9 @@ namespace App\Http\Controllers\V1\Admin\Server;
 
 use App\Http\Controllers\Controller;
 use App\Models\ServerV2node;
+use App\Services\CapabilityService;
+use App\Services\NodeApiAuthentication;
+use App\Services\ServerService;
 use Illuminate\Http\Request;
 use ParagonIE_Sodium_Compat as SodiumCompat;
 use App\Utils\Helper;
@@ -174,22 +177,96 @@ class V2nodeController extends Controller
             if (!$server) {
                 abort(500, '服务器不存在');
             }
+            $owner = CapabilityService::canonicalNode($server);
+            $ownerSettings = CapabilityService::saveSettings($server, $params['network_settings'] ?? []);
+            if (!$owner->save()) abort(500, '保存失败');
+            if ($owner->id === $server->id) {
+                $params['network_settings'] = $ownerSettings;
+            } else {
+                unset($params['network_settings']['capability']);
+            }
             try {
                 $server->update($params);
             } catch (\Exception $e) {
                 abort(500, '保存失败');
             }
-            return response([
-                'data' => true
-            ]);
+            ServerService::flushServersCache('v2node');
+            return response(['data' => true]);
         }
 
+        $params['network_settings'] = CapabilityService::applyToSettings(
+            $params['network_settings'] ?? [],
+            CapabilityService::defaults()
+        );
         if (!ServerV2node::create($params)) {
             abort(500, '创建失败');
         }
+        ServerService::flushServersCache('v2node');
         return response([
             'data' => true
         ]);
+    }
+
+    public function capability(Request $request)
+    {
+        $server = ServerV2node::findOrFail($request->input('server_id'));
+        if ($request->isMethod('POST')) {
+            $data = $request->validate([
+                'action' => 'required|in:update,rotate,revoke',
+                'mode' => 'nullable|in:off,optional,required',
+                'header' => 'nullable|string|max:128',
+                'max_ttl_sec' => 'nullable|integer|min:1|max:3600',
+                'clock_skew_sec' => 'nullable|integer|min:0|max:3600',
+            ]);
+            $owner = CapabilityService::canonicalNode($server);
+            switch ($data['action']) {
+                case 'rotate':
+                    CapabilityService::rotate($owner);
+                    break;
+                case 'revoke':
+                    CapabilityService::revoke($owner);
+                    break;
+                default:
+                    $settings = $owner->network_settings ?? [];
+                    $capability = array_merge($settings['capability'] ?? CapabilityService::defaults(), $request->only([
+                        'mode', 'header', 'max_ttl_sec', 'clock_skew_sec',
+                    ]));
+                    $settings['capability'] = CapabilityService::normalize($capability);
+                    $owner->network_settings = $settings;
+            }
+            $owner->save();
+            ServerService::flushServersCache('v2node');
+        }
+        $owner = CapabilityService::canonicalNode($server);
+        return response()->json(['data' => CapabilityService::masked(
+            CapabilityService::capabilityForNode($owner)
+        )])->header('Cache-Control', 'no-store');
+    }
+
+    public function credential(Request $request)
+    {
+        $data = $request->validate([
+            'server_id' => 'required|integer',
+            'action' => 'required|in:create,rotate,revoke',
+        ]);
+        $server = ServerV2node::findOrFail($data['server_id']);
+        if ($data['action'] === 'revoke') {
+            NodeApiAuthentication::revoke($server);
+            return response()->json(['data' => ['status' => 'revoked']]);
+        }
+        [$credential, $token] = NodeApiAuthentication::createOrRotate($server, $data['action'] === 'rotate');
+        // Plaintext is returned exactly once, at issuance/rotation only.
+        return response()->json(['data' => [
+            'id' => $credential->id,
+            'node_type' => 'v2node',
+            'node_id' => $server->id,
+            'status' => $credential->status,
+            'token' => $token,
+            'token_masked' => '********',
+            'created_at' => $credential->created_at,
+            'rotated_at' => $credential->rotated_at,
+            'revoked_at' => $credential->revoked_at,
+        ]])->header('Cache-Control', 'no-store');
     }
 
     public function drop(Request $request)
@@ -201,8 +278,11 @@ class V2nodeController extends Controller
                 abort(500, '节点ID不存在');
             }
         }
+        NodeApiAuthentication::revoke($server);
+        $deleted = $server->delete();
+        ServerService::flushServersCache('v2node');
         return response([
-            'data' => $server->delete()
+            'data' => $deleted
         ]);
     }
 
@@ -222,6 +302,7 @@ class V2nodeController extends Controller
         } catch (\Exception $e) {
             abort(500, '保存失败');
         }
+        ServerService::flushServersCache('v2node');
         return response([
             'data' => true
         ]);
@@ -233,10 +314,16 @@ class V2nodeController extends Controller
         if (!$server) {
             abort(500, '服务器不存在');
         }
-        $server->show = 0;
-        if (!ServerV2node::create($server->toArray())) {
+        $copy = $server->replicate();
+        $copy->parent_id = $server->id;
+        $copy->show = 0;
+        $settings = $server->network_settings ?? [];
+        unset($settings['capability']);
+        $copy->network_settings = $settings;
+        if (!$copy->save()) {
             abort(500, '复制失败');
         }
+        ServerService::flushServersCache('v2node');
 
         return response([
             'data' => true

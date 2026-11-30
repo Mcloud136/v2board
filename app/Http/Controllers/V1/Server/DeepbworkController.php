@@ -19,23 +19,19 @@ use Illuminate\Support\Facades\Log;
 class DeepbworkController extends Controller
 {
     CONST V2RAY_CONFIG = '{"log":{"loglevel":"debug","access":"access.log","error":"error.log"},"api":{"services":["HandlerService","StatsService"],"tag":"api"},"dns":{},"stats":{},"inbounds":[{"port":443,"protocol":"vmess","settings":{"clients":[]},"sniffing":{"enabled":true,"destOverride":["http","tls"]},"streamSettings":{"network":"tcp"},"tag":"proxy"},{"listen":"127.0.0.1","port":23333,"protocol":"dokodemo-door","settings":{"address":"0.0.0.0"},"tag":"api"}],"outbounds":[{"protocol":"freedom","settings":{}},{"protocol":"blackhole","settings":{},"tag":"block"}],"routing":{"rules":[{"type":"field","inboundTag":"api","outboundTag":"api"}]},"policy":{"levels":{"0":{"handshake":4,"connIdle":300,"uplinkOnly":5,"downlinkOnly":30,"statsUserUplink":true,"statsUserDownlink":true}}}}';
+    private int $nodeId;
     public function __construct(Request $request)
     {
-        $token = $request->input('token');
-        if (empty($token)) {
-            abort(500, 'token is null');
-        }
-        // 常量时间比较，避免时序侧信道
-        if (!hash_equals((string)config('v2board.server_token'), (string)$token)) {
-            abort(500, 'token is error');
-        }
+        $identity = $request->attributes->get('node_api_identity');
+        if (!is_array($identity) || $identity['node_type'] !== 'vmess') abort(401, 'token is error');
+        $this->nodeId = (int)$identity['node_id'];
     }
 
     // 后端获取用户
     public function user(Request $request)
     {
         ini_set('memory_limit', '2G');
-        $nodeId = $request->input('node_id');
+        $nodeId = $this->nodeId;
         $server = ServerVmess::find($nodeId);
         if (!$server) {
             abort(500, 'fail');
@@ -67,8 +63,8 @@ class DeepbworkController extends Controller
     // 后端提交数据
     public function submit(Request $request)
     {
-//         Log::info('serverSubmitData:' . $request->input('node_id') . ':' . request()->getContent() ?: json_encode(request()->post()));
-        $server = ServerVmess::find($request->input('node_id'));
+//         Log::info('serverSubmitData:' . $this->nodeId . ':' . request()->getContent() ?: json_encode(request()->post()));
+        $server = ServerVmess::find($this->nodeId);
         if (!$server) {
             return response([
                 'ret' => 0,
@@ -96,7 +92,7 @@ class DeepbworkController extends Controller
     // 后端获取配置
     public function config(Request $request)
     {
-        $nodeId = $request->input('node_id');
+        $nodeId = $this->nodeId;
         $localPort = $request->input('local_port');
         if (empty($nodeId) || empty($localPort)) {
             abort(500, '参数错误');

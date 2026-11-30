@@ -32,17 +32,18 @@ class ClientController extends Controller
             ?? $request->header('user-agent', '');
         $flag = strtolower($flag);
         $user = $request->user;
+        $privateCapability = $request->header('X-Mcloud-Client') === config('v2board.capability_private_client_value', 'McloudClient');
         // account not expired and is not banned.
         $userService = new UserService();
         if ($userService->isAvailable($user)) {
             $serverService = new ServerService();
-            $servers = $serverService->getAvailableServers($user);
+            $servers = $serverService->getAvailableServers($user, $privateCapability);
             if($flag) {
                 if (!strpos($flag, 'sing')) {
                     $this->setSubscribeInfoToServers($servers, $user);
                     foreach (array_reverse(glob(app_path('Protocols') . '/*.php')) as $file) {
                         $file = 'App\\Protocols\\' . basename($file, '.php');
-                        $class = new $file($user, $servers);
+                        $class = new $file($user, $servers, ['include_capability' => $privateCapability]);
                         if (strpos($flag, $class->flag) !== false) {
                             return $class->handle();
                         }

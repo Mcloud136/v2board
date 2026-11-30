@@ -16,23 +16,19 @@ use Illuminate\Support\Facades\Cache;
  */
 class ShadowsocksTidalabController extends Controller
 {
+    private int $nodeId;
     public function __construct(Request $request)
     {
-        $token = $request->input('token');
-        if (empty($token)) {
-            abort(500, 'token is null');
-        }
-        // 常量时间比较，避免时序侧信道
-        if (!hash_equals((string)config('v2board.server_token'), (string)$token)) {
-            abort(500, 'token is error');
-        }
+        $identity = $request->attributes->get('node_api_identity');
+        if (!is_array($identity) || $identity['node_type'] !== 'shadowsocks') abort(401, 'token is error');
+        $this->nodeId = (int)$identity['node_id'];
     }
 
     // 后端获取用户
     public function user(Request $request)
     {
         ini_set('memory_limit', '2G');
-        $nodeId = $request->input('node_id');
+        $nodeId = $this->nodeId;
         $server = ServerShadowsocks::find($nodeId);
         if (!$server) {
             abort(500, 'fail');
@@ -61,8 +57,8 @@ class ShadowsocksTidalabController extends Controller
     // 后端提交数据
     public function submit(Request $request)
     {
-//         Log::info('serverSubmitData:' . $request->input('node_id') . ':' . request()->getContent() ?: json_encode(request()->post()));
-        $server = ServerShadowsocks::find($request->input('node_id'));
+//         Log::info('serverSubmitData:' . $this->nodeId . ':' . request()->getContent() ?: json_encode(request()->post()));
+        $server = ServerShadowsocks::find($this->nodeId);
         if (!$server) {
             return response([
                 'ret' => 0,

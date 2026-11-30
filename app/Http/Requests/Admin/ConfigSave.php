@@ -56,6 +56,7 @@ class ConfigSave extends FormRequest
         // server
         'server_api_url' => 'nullable|string',
         'server_token' => 'nullable|min:16',
+        'server_api_allow_legacy_token' => 'in:0,1',
         'server_pull_interval' => 'integer',
         'server_push_interval' => 'integer',
         'device_limit_mode' => 'in:0,1',
