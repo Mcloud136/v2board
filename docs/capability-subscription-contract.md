@@ -18,6 +18,8 @@
 Cache-Control: no-store, private
 ```
 
+私有 MClash 通道固定按 ClashMeta YAML 返回，即使订阅 URL 未携带 `flag=meta`；通用客户端仍按原有 UA/flag 分流。
+
 ## 2. 每个 VLESS proxy 的附加字段
 
 ```yaml
