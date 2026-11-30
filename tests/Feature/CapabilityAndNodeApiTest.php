@@ -97,6 +97,24 @@ class CapabilityAndNodeApiTest extends TestCase
         $this->assertArrayNotHasKey('x-wxmuma-capability', $config);
     }
 
+    public function test_mclash_private_subscription_is_recognized(): void
+    {
+        $this->node('node-a');
+        $user = $this->user(true);
+        foreach ([
+            ['User-Agent' => 'Mclash/1.0.0 clash-verge Platform/Windows'],
+            ['X-Mclash-Client' => 'MClash', 'User-Agent' => 'clash-meta/1.18.0'],
+        ] as $headers) {
+            $response = $this->get("/api/v1/client/subscribe?token={$user->token}&flag=meta", $headers)
+                ->assertOk()
+                ->assertHeader('Cache-Control', 'no-store, private');
+            $config = Yaml::parse($response->getContent());
+            $this->assertSame(self::SECRET, $config['proxies'][0]['capability']['secret']);
+            $this->assertSame(['http/1.1'], $config['proxies'][0]['alpn']);
+            $this->assertTrue($config['proxies'][0]['require-alpn']);
+        }
+    }
+
     public function test_private_child_subscription_uses_parent_node_identity(): void
     {
         $parent = $this->node('parent');

@@ -32,7 +32,10 @@ class ClientController extends Controller
             ?? $request->header('user-agent', '');
         $flag = strtolower($flag);
         $user = $request->user;
-        $privateCapability = $request->header('X-Mcloud-Client') === config('v2board.capability_private_client_value', 'McloudClient');
+        $userAgent = strtolower($request->header('user-agent', ''));
+        $privateCapability = $request->header('X-Mcloud-Client') === config('v2board.capability_private_client_value', 'McloudClient')
+            || strcasecmp((string)$request->header('X-Mclash-Client'), 'MClash') === 0
+            || str_starts_with($userAgent, 'mclash/');
         // account not expired and is not banned.
         $userService = new UserService();
         if ($userService->isAvailable($user)) {
