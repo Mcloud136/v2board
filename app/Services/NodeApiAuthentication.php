@@ -35,6 +35,11 @@ class NodeApiAuthentication
         $legacy = (string)config('v2board.server_token', '');
         $allowLegacy = config('v2board.server_api_allow_legacy_token', env('SERVER_API_ALLOW_LEGACY_TOKEN', true));
         $allowLegacy = filter_var($allowLegacy, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? (bool)$allowLegacy;
+        if ($nodeType === 'v2node') {
+            $allowLegacyV2node = config('v2board.server_api_allow_legacy_token_v2node', false);
+            $allowLegacyV2node = filter_var($allowLegacyV2node, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? (bool)$allowLegacyV2node;
+            $allowLegacy = $allowLegacy && $allowLegacyV2node;
+        }
         if ($allowLegacy
             && $legacy !== '' && hash_equals($legacy, $token)) {
             return [$nodeType, $nodeId, null, true];

@@ -30,6 +30,7 @@ class CapabilityAndNodeApiTest extends TestCase
             'app.key' => 'base64:' . base64_encode(random_bytes(32)),
             'v2board.server_token' => 'legacy-server-token-1234567890',
             'v2board.server_api_allow_legacy_token' => true,
+            'v2board.server_api_allow_legacy_token_v2node' => true,
             'v2board.show_info_to_server_enable' => 0,
             'v2board.subscribe_path' => null,
         ]);
@@ -253,6 +254,23 @@ class CapabilityAndNodeApiTest extends TestCase
         config(['v2board.server_api_allow_legacy_token' => 'false']);
         $this->getJson("/api/v2/server/config?token=legacy-server-token-1234567890&node_id={$node->id}")
             ->assertOk()->assertJsonPath('status', 'fail');
+    }
+
+    public function test_v2node_legacy_token_is_denied_independently_from_other_protocols(): void
+    {
+        $node = $this->node('node-a');
+        config([
+            'v2board.server_api_allow_legacy_token' => true,
+            'v2board.server_api_allow_legacy_token_v2node' => false,
+        ]);
+        $this->getJson("/api/v2/server/config?token=legacy-server-token-1234567890&node_id={$node->id}")
+            ->assertOk()->assertJsonPath('status', 'fail');
+
+        $vmessId = \Illuminate\Support\Facades\DB::table('v2_server_vmess')->insertGetId([
+            'group_id' => json_encode([0]), 'show' => 1, 'sort' => 1,
+        ]);
+        $this->getJson("/api/v1/server/uniproxy/user?token=legacy-server-token-1234567890&node_id={$vmessId}&node_type=vmess")
+            ->assertOk()->assertJsonStructure(['users']);
     }
 
     public function test_control_plane_token_rotation_and_revocation(): void
