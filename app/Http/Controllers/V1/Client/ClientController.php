@@ -36,6 +36,9 @@ class ClientController extends Controller
         $privateCapability = $request->header('X-Mcloud-Client') === config('v2board.capability_private_client_value', 'McloudClient')
             || strcasecmp((string)$request->header('X-Mclash-Client'), 'MClash') === 0
             || str_starts_with($userAgent, 'mclash/');
+        if ($privateCapability && !str_contains($flag, 'sing')) {
+            $flag = 'meta';
+        }
         // account not expired and is not banned.
         $userService = new UserService();
         if ($userService->isAvailable($user)) {

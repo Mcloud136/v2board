@@ -113,6 +113,10 @@ class CapabilityAndNodeApiTest extends TestCase
             $this->assertSame(['http/1.1'], $config['proxies'][0]['alpn']);
             $this->assertTrue($config['proxies'][0]['require-alpn']);
         }
+        $withoutFlag = $this->get("/api/v1/client/subscribe?token={$user->token}", [
+            'User-Agent' => 'Mclash/1.0.0 clash-verge Platform/Windows',
+        ])->assertOk();
+        $this->assertSame(self::SECRET, Yaml::parse($withoutFlag->getContent())['proxies'][0]['capability']['secret']);
     }
 
     public function test_private_child_subscription_uses_parent_node_identity(): void
