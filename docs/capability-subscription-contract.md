@@ -12,6 +12,8 @@
 - 请求头 `X-Mclash-Client: MClash`；
 - 兼容参考实现：`X-Mcloud-Client` 等于面板配置的 `capability_private_client_value`。
 
+MClash 应显式发送 `X-Mclash-Client: MClash`，不要只依赖可被用户覆盖的 User-Agent。
+
 普通 Clash、Sing-box、Shadowrocket 等通用客户端不得携带 capability secret。私有订阅响应必须包含：
 
 ```text
