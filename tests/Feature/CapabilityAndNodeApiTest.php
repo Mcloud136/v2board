@@ -45,10 +45,12 @@ class CapabilityAndNodeApiTest extends TestCase
         $response = $this->getJson("/api/v2/server/config?token=legacy-server-token-1234567890&node_id={$parent->id}");
         $response->assertOk()->assertJsonPath('network_settings.capability.current.secret', self::SECRET)
             ->assertJsonPath('network_settings.capability.mode', 'optional')
+            ->assertJsonPath('network_settings.capability.node_id', $parent->id)
             ->assertHeader('Cache-Control', 'no-store, private');
         $this->getJson("/api/v2/server/config?token=legacy-server-token-1234567890&node_id={$child->id}")
             ->assertOk()->assertJsonPath('network_settings.capability.current.kid', 'parent-key')
-            ->assertJsonPath('network_settings.capability.current.secret', self::SECRET);
+            ->assertJsonPath('network_settings.capability.current.secret', self::SECRET)
+            ->assertJsonPath('network_settings.capability.node_id', $parent->id);
     }
 
     public function test_legacy_node_lazily_gets_stable_capability_without_losing_ws_settings(): void
@@ -60,6 +62,12 @@ class CapabilityAndNodeApiTest extends TestCase
         $node->refresh();
         $this->assertSame('/cdn-api', $node->network_settings['path']);
         $this->assertSame($first['current']['secret'], $node->network_settings['capability']['current']['secret']);
+    }
+
+    public function test_capability_node_id_must_be_positive(): void
+    {
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        CapabilityService::normalize(['node_id' => 0]);
     }
 
     public function test_generic_and_user_api_subscriptions_never_contain_secret(): void
@@ -163,6 +171,15 @@ class CapabilityAndNodeApiTest extends TestCase
         ])->assertOk();
         $this->assertStringNotContainsString(self::SECRET, $response->getContent());
         $this->assertArrayNotHasKey('x-wxmuma-capability', Yaml::parse($response->getContent()));
+    }
+
+    public function test_v2node_raw_models_are_not_cached(): void
+    {
+        $this->node('node-a');
+        $user = $this->user();
+        (new ServerService())->getAvailableV2node($user, true);
+        (new ServerService())->getAllV2node();
+        $this->assertFalse(Cache::has('v2board_servers_v2node_v0'));
     }
 
     public function test_admin_capability_list_is_masked(): void

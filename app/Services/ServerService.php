@@ -36,11 +36,13 @@ class ServerService
     private function getAvailableServersByType(string $type, User $user, ?callable $postProcess = null): array
     {
         $modelClass = self::SERVER_MODELS[$type];
-        // 订阅热点路径优化：按协议聚合缓存全量节点配置（短 TTL）。
-        // 管理端变更最多 60s 生效；订阅输出自带 updated_at 维度的协议缓存键，不影响客户端节点缓存正确性
-        $servers = Cache::remember(self::serversCacheKey($type), 60, function () use ($modelClass) {
-            return $modelClass::orderBy('sort', 'ASC')->get();
-        });
+        // v2node raw models contain capability secrets and TLS/encryption private keys;
+        // they must never enter the shared file cache. Other protocols keep the short TTL cache.
+        $servers = $type === 'v2node'
+            ? $modelClass::orderBy('sort', 'ASC')->get()
+            : Cache::remember(self::serversCacheKey($type), 60, function () use ($modelClass) {
+                return $modelClass::orderBy('sort', 'ASC')->get();
+            });
         $result = [];
         $cacheType = strtoupper($type);
 
@@ -171,10 +173,14 @@ class ServerService
     private function getAllServersByType(string $type, ?callable $postProcess = null): array
     {
         $modelClass = self::SERVER_MODELS[$type];
-        // 与订阅链路共用同一份短 TTL 缓存，避免管理端列表额外全表查询
-        $servers = Cache::remember(self::serversCacheKey($type), 60, function () use ($modelClass) {
-            return $modelClass::orderBy('sort', 'ASC')->get();
-        })->toArray();
+        // v2node raw models contain capability secrets and TLS/encryption private keys;
+        // they must never enter the shared file cache. Other protocols keep the short TTL cache.
+        $models = $type === 'v2node'
+            ? $modelClass::orderBy('sort', 'ASC')->get()
+            : Cache::remember(self::serversCacheKey($type), 60, function () use ($modelClass) {
+                return $modelClass::orderBy('sort', 'ASC')->get();
+            });
+        $servers = $models->toArray();
         foreach ($servers as $k => $v) {
             $servers[$k]['type'] = $type;
             if ($postProcess) {

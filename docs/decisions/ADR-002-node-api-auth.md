@@ -22,7 +22,9 @@
 - 只保存 token hash，不保存明文。
 - 支持 current/previous 重叠与紧急撤销。
 - token 不得出现在日志、错误、指标或订阅中。
+- 当前兼容协议仍使用 `token` query 参数；应用错误已脱敏，但反向代理/访问日志可能记录 query，因此生产必须关闭 node API 路径的 query 日志或做脱敏。后续版本应迁移到 `Authorization: Bearer` 头。
 - 节点配置中的 `ApiKey` 继续作为每节点 token 的载体。
+- required 推广前必须关闭 `SERVER_API_ALLOW_LEGACY_TOKEN`，或把 legacy 路径明确隔离到非 v2node 节点。
 
 ## 验收
 

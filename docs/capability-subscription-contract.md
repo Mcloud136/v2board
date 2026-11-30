@@ -63,6 +63,7 @@ proxies:
 
 - `capability` 必须挂在每个 VLESS proxy 上，不能使用顶层共享列表。
 - `node_id` 是主节点/owner ID；优选子节点订阅继承主节点秘密。
+- 节点配置 API 的 `network_settings.capability.node_id` 同样返回 canonical owner ID；独立子节点进程必须用该值校验令牌，不能使用配置请求中的子节点 ID。
 - `secret_ref` 是稳定引用，建议为 `node-<owner_id>`。
 - `mode` 为 `off` 时订阅不包含 `capability`。
 - `alpn` 与 `require-alpn` 仅对私有 MClash 通道强制；通用订阅保持原有行为。
@@ -107,3 +108,7 @@ HMAC 输入：
 - `mode=off` 订阅不含 `capability`。
 - secret 不出现在 MClash profile、日志、Debug 或崩溃输出。
 - required 模式无 secret 时失败关闭；optional 模式无 secret 时保持旧行为。
+
+## 7. 威胁模型边界
+
+`Mclash/` UA 与 `X-Mclash-Client: MClash` 是私有订阅路由标识，不是访问控制。任何持有有效订阅 token 的用户都可以自报 MClash，从而获得其有权访问节点的 node-level HMAC secret。本方案按用户决策采用每节点秘密，不引入每订阅/每设备 credential；因此 secret 泄露的影响范围是单个节点，处置方式为整节点轮换。若未来需要阻止用户提取节点 secret，必须单独设计每用户私有订阅密钥或公钥封装，不能继续把 UA/Header 当作鉴权凭据。

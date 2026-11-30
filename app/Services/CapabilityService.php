@@ -23,6 +23,7 @@ class CapabilityService
             'header' => 'X-Wxmuma-Capability',
             'max_ttl_sec' => 300,
             'clock_skew_sec' => 120,
+            'node_id' => null,
             'current' => null,
             'previous' => null,
             'revoked' => false,
@@ -48,6 +49,18 @@ class CapabilityService
         $result['clock_skew_sec'] = (int)($result['clock_skew_sec'] ?? 120);
         $result['revoked'] = (bool)($result['revoked'] ?? false);
 
+        $rawNodeId = $result['node_id'] ?? null;
+        if ($rawNodeId !== null) {
+            if (!is_int($rawNodeId) && !(is_string($rawNodeId) && ctype_digit($rawNodeId))) {
+                throw ValidationException::withMessages(['capability.node_id' => 'invalid capability node id']);
+            }
+            $result['node_id'] = (int)$rawNodeId;
+            if ($result['node_id'] < 1) {
+                throw ValidationException::withMessages(['capability.node_id' => 'invalid capability node id']);
+            }
+        } else {
+            $result['node_id'] = null;
+        }
         if (!in_array($result['mode'], ['off', 'optional', 'required'], true)) {
             throw ValidationException::withMessages(['capability.mode' => 'invalid capability mode']);
         }
@@ -120,7 +133,9 @@ class CapabilityService
             $owner->network_settings = $settings;
             $owner->save();
         }
-        return self::normalize($capability);
+        $capability = self::normalize($capability);
+        $capability['node_id'] = (int)$owner->id;
+        return $capability;
     }
 
     public static function saveSettings(ServerV2node $node, array $settings): array
