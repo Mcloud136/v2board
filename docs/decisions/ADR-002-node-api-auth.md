@@ -22,7 +22,7 @@
 - 只保存 token hash，不保存明文。
 - 支持 current/previous 重叠与紧急撤销。
 - token 不得出现在日志、错误、指标或订阅中。
-- 当前兼容协议仍使用 `token` query 参数；应用错误已脱敏，但反向代理/访问日志可能记录 query，因此生产必须关闭 node API 路径的 query 日志或做脱敏。后续版本应迁移到 `Authorization: Bearer` 头。
+- 当前兼容协议仍使用 `token` query 参数；应用错误已脱敏。2026-11-30 已把生产 `www.wxmuma.cn` 主访问日志改为 `wxmuma_safe`（只记录 method、`$uri`、status、bytes，不记录 query/UA/Cookie），旧日志移入 `/root/nginx-token-log-archive-20261130-204151/` 并以 600 权限保留。后续版本仍应迁移到 `Authorization: Bearer` 头。
 - 节点配置中的 `ApiKey` 继续作为每节点 token 的载体。
 - v2node 的 legacy 兼容由 `SERVER_API_ALLOW_LEGACY_TOKEN_V2NODE` 独立控制且默认 `false`；required 推广前必须保持关闭。全局 `SERVER_API_ALLOW_LEGACY_TOKEN` 仅可作为其他协议迁移期的兼容开关，不能覆盖 v2node。
 
