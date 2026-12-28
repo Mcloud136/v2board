@@ -114,7 +114,7 @@ class StripeWepay {
     private function exchange($from, $to)
     {
         try {
-            $response = \Illuminate\Support\Facades\Http::timeout(5)->get('https://api.exchangerate.host/latest', [
+            $response = \Illuminate\Support\Facades\Http::timeout(5)->get('https://allratestoday.com/api/compat/exchangerate-host/latest', [
                 'symbols' => $to,
                 'base' => $from
             ]);
